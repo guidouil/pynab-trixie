@@ -6,14 +6,10 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import TemplateView, View
-from mastodon import (  # type: ignore
-    Mastodon,
-    MastodonError,
-    MastodonUnauthorizedError,
-)
+
+from nabcommon.nabservice import signal_daemon
 
 from .models import Config
-from .nabmastodond import NabMastodond
 
 
 def reset_access_token(config):
@@ -42,6 +38,8 @@ class SettingsView(TemplateView):
 
 class ConnectView(View):
     def post(self, request, *args, **kwargs):
+        from mastodon import Mastodon, MastodonError  # type: ignore
+
         config = Config.load()
         # Determine callback URL from passed location.
         location = urlparse(request.POST["location"])
@@ -65,7 +63,7 @@ class ConnectView(View):
         # Register application on Mastodon
         if config.client_secret is None:
             try:
-                (client_id, client_secret) = Mastodon.create_app(
+                client_id, client_secret = Mastodon.create_app(
                     "nabmastodond",
                     api_base_url="https://" + config.instance,
                     redirect_uris=redirect_uri,
@@ -97,7 +95,7 @@ class ConnectView(View):
     def delete(self, request, *args, **kwargs):
         config = Config.load()
         reset_access_token(config)
-        NabMastodond.signal_daemon()
+        signal_daemon("nabmastodond")
         context = {"config": config}
         return render(request, SettingsView.template_name, context=context)
 
@@ -110,6 +108,12 @@ class LoginView(View):
     def get(self, request, *args, **kwargs):
         config = Config.load()
         if config.access_token:
+            from mastodon import (  # type: ignore
+                Mastodon,
+                MastodonError,
+                MastodonUnauthorizedError,
+            )
+
             try:
                 mastodon_client = Mastodon(
                     client_id=config.client_id,
@@ -138,7 +142,7 @@ class LoginView(View):
             except MastodonUnauthorizedError as e:
                 reset_access_token(config)
                 config.save()
-                NabMastodond.signal_daemon()
+                signal_daemon("nabmastodond")
                 return HttpResponse(
                     "Unauthorized",
                     content=f'{{"status":"error",'
@@ -170,6 +174,8 @@ class OAuthCBView(View):
 
     def get(self, request, *args, **kwargs):
         if "code" in request.GET:
+            from mastodon import Mastodon  # type: ignore
+
             config = Config.load()
             mastodon_client = Mastodon(
                 client_id=config.client_id,
@@ -181,7 +187,7 @@ class OAuthCBView(View):
             )
             config.last_processed_status_date = timezone.now()
             config.save()
-            NabMastodond.signal_daemon()
+            signal_daemon("nabmastodond")
         return HttpResponseRedirect("/")
 
 
@@ -189,6 +195,10 @@ class WeddingView(View):
     def put(self, request, *args, **kwargs):
         config = Config.load()
         if config.spouse_pairing_state is None:
+            from mastodon import Mastodon  # type: ignore
+
+            from .nabmastodond import NabMastodond
+
             mastodon_client = Mastodon(
                 client_id=config.client_id,
                 client_secret=config.client_secret,
@@ -204,7 +214,7 @@ class WeddingView(View):
             config.spouse_pairing_state = "proposed"
             config.spouse_handle = spouse
             config.save()
-            NabMastodond.signal_daemon()
+            signal_daemon("nabmastodond")
         context = {"config": config}
         return render(request, SettingsView.template_name, context=context)
 
@@ -214,6 +224,10 @@ class WeddingView(View):
             config.spouse_pairing_state == "waiting_approval"
             and config.spouse_handle == request.POST["spouse"]
         ):
+            from mastodon import Mastodon  # type: ignore
+
+            from .nabmastodond import NabMastodond
+
             mastodon_client = Mastodon(
                 client_id=config.client_id,
                 client_secret=config.client_secret,
@@ -234,7 +248,7 @@ class WeddingView(View):
                 config.spouse_pairing_state = None
                 config.spouse_handle = None
             config.save()
-            NabMastodond.signal_daemon()
+            signal_daemon("nabmastodond")
         context = {"config": config}
         return render(request, SettingsView.template_name, context=context)
 
@@ -246,6 +260,10 @@ class WeddingView(View):
             config.spouse_pairing_state == "married"
             or config.spouse_pairing_state == "proposed"
         ) and config.spouse_handle == spouse:
+            from mastodon import Mastodon  # type: ignore
+
+            from .nabmastodond import NabMastodond
+
             mastodon_client = Mastodon(
                 client_id=config.client_id,
                 client_secret=config.client_secret,
@@ -259,6 +277,6 @@ class WeddingView(View):
             config.spouse_pairing_state = None
             config.spouse_handle = None
             config.save()
-            NabMastodond.signal_daemon()
+            signal_daemon("nabmastodond")
         context = {"config": config}
         return render(request, SettingsView.template_name, context=context)

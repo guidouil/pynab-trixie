@@ -2,9 +2,10 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
+from nabcommon.nabservice import signal_daemon
+
 from . import rfid_data
 from .models import Config
-from .nabiftttd import NabIftttd
 
 
 class SettingsView(TemplateView):
@@ -22,7 +23,7 @@ class SettingsView(TemplateView):
         if "ifttt_key" in request.POST:
             config.ifttt_key = request.POST["ifttt_key"]
         config.save()
-        NabIftttd.signal_daemon()
+        signal_daemon("nabiftttd")
         context = self.get_context_data(**kwargs)
         return render(request, SettingsView.template_name, context=context)
 
