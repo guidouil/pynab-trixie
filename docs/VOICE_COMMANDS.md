@@ -48,6 +48,12 @@ par heure. La qualité de l’air annonce le bulletin d’aujourd’hui.
 Le Gourou et les anniversaires utilisent les réponses enregistrées existantes.
 L’anniversaire reste générique ; les prénoms ne font pas partie du vocabulaire.
 
+Dans les réglages du Terrier, **Humeurs** et **Gourou** ont chacun une option
+**Mélanger les annonces en français et en anglais**. Elle donne à chaque humeur
+ordinaire ou réponse du Gourou autant de chances d’être en français qu’en
+anglais britannique. Les surprises du calendrier gardent leurs enregistrements
+saisonniers et les badges RFID configurés dans une langue précise la conservent.
+
 La conversation libre utilise l’application distincte
 [Nabaztag IA](https://github.com/guidouil/nabaztag_IA) sur le Mac. Les réglages,
 programmations, boutons web et interactions RFID des services gardent leur

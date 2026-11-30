@@ -1,4 +1,4 @@
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
@@ -16,9 +16,16 @@ class SettingsView(TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        bilingual = request.POST.get("bilingual")
+        if bilingual not in (None, "true", "false"):
+            return HttpResponseBadRequest("Invalid announcement language mode")
         config = Config.load()
         config.enabled = request.POST["enabled"] == "true"
-        config.save()
+        fields = ["enabled"]
+        if bilingual is not None:
+            config.bilingual = bilingual == "true"
+            fields.append("bilingual")
+        config.save(update_fields=fields)
         Nab8Balld.signal_daemon()
         context = super().get_context_data(**kwargs)
         context["config"] = config

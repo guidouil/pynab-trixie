@@ -86,6 +86,9 @@ msgstr "Saint-Valentin"
 msgid "Surprise Frequency"
 msgstr "Fréquence des humeurs"
 
+msgid "Mix French and English announcements"
+msgstr "Mélanger les annonces en français et en anglais"
+
 #: templates/nabsurprised/settings.html:13
 msgctxt "Surprise frequency"
 msgid "Rarely"

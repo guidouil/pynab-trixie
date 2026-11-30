@@ -13,6 +13,15 @@
           <input name="enabled" type="hidden" value="{% if config.enabled %}true{% else %}false{% endif %}" />
         </div>
       </div>
+      <div class="form-group row">
+        <label for="guruBilingual" class="col-6 col-form-label">{% trans "Mix French and English announcements" %}</label>
+        <div class="col-6">
+          <select class="form-control form-control-sm" id="guruBilingual" name="bilingual">
+            <option value="false"{% if not config.bilingual %} selected{% endif %}>{% trans "No" %}</option>
+            <option value="true"{% if config.bilingual %} selected{% endif %}>{% trans "Yes" %}</option>
+          </select>
+        </div>
+      </div>
       <p>{% blocktrans %}Think about your question, then hold the button, wait for the beep, say <q>T'en penses quoi Nabaztag ?</q> or <q>Dis lapin</q> and release. Native voice commands are available only in French.{% endblocktrans %}</p>
     </div>
     <div class="card-footer">
@@ -34,7 +43,7 @@
       saveBtn.removeClass('disabled');
       resetBtn.removeClass('disabled');
     });
-    form.find('input').on('change', function() {
+    form.find('input, select').on('change', function() {
       saveBtn.removeClass('disabled');
       resetBtn.removeClass('disabled');
     });
