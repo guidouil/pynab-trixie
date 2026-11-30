@@ -4,8 +4,9 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
+from nabcommon.nabservice import signal_daemon
+
 from .models import Config
-from .nabairqualityd import NabAirqualityd
 
 
 class SettingsView(TemplateView):
@@ -27,7 +28,7 @@ class SettingsView(TemplateView):
             visual_airquality = request.POST["visual_airquality"]
             config.visual_airquality = visual_airquality
         config.save()
-        NabAirqualityd.signal_daemon()
+        signal_daemon("nabairqualityd")
         context = self.get_context_data(**kwargs)
         return render(request, SettingsView.template_name, context=context)
 
@@ -40,7 +41,7 @@ class SettingsView(TemplateView):
         )
         config.next_performance_type = "today"
         config.save()
-        NabAirqualityd.signal_daemon()
+        signal_daemon("nabairqualityd")
         return JsonResponse({"status": "ok"})
 
 

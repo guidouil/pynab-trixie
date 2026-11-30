@@ -4,11 +4,11 @@ import json
 from django.http import JsonResponse, QueryDict
 from django.shortcuts import render
 from django.views.generic import TemplateView
-from meteofrance_api.client import MeteoFranceClient, Place
+
+from nabcommon.nabservice import signal_daemon
 
 from . import rfid_data
 from .models import Config, ScheduledMessage
-from .nabweatherd import NabWeatherd
 
 
 class SettingsView(TemplateView):
@@ -33,6 +33,8 @@ class SettingsView(TemplateView):
         json_places = []
         context = self.get_context_data(**kwargs)
         if "q" in request.GET:
+            from meteofrance_api.client import MeteoFranceClient
+
             search_location = request.GET["q"]
             client = MeteoFranceClient()
             list_places = client.search_places(search_location)
@@ -59,6 +61,8 @@ class SettingsView(TemplateView):
         if "location" in request.POST:
             location = request.POST["location"]
             if location != "":
+                from meteofrance_api.client import Place
+
                 location = location.replace("None", "''")
                 location = location.replace("'", '"')
 
@@ -80,7 +84,7 @@ class SettingsView(TemplateView):
             config.weather_frequency = weather_frequency
 
         config.save()
-        NabWeatherd.signal_daemon()
+        signal_daemon("nabweatherd")
         context = self.get_context_data(**kwargs)
         return render(request, SettingsView.template_name, context=context)
 
@@ -92,7 +96,7 @@ class SettingsView(TemplateView):
         )
         config.next_performance_type = put_dict["type"]
         config.save()
-        NabWeatherd.signal_daemon()
+        signal_daemon("nabweatherd")
         return JsonResponse({"status": "ok"})
 
 

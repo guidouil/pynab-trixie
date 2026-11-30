@@ -21,6 +21,17 @@ from nabcommon import nablogging, settings
 from .typing import NabdPacket
 
 
+def signal_daemon(service_name: str) -> None:
+    """Notify a running service without importing its implementation."""
+    try:
+        with open(f"/run/{service_name}.pid", "r") as pid_file:
+            pid = int(pid_file.read())
+        os.kill(pid, signal.SIGUSR1)
+    except OSError:
+        # The daemon may be stopped.
+        pass
+
+
 class NabService(ABC):
     PORT_NUMBER = int(os.getenv("NABD_PORT_NUMBER", "10543"))
     HOST = os.getenv("NABD_HOST", "127.0.0.1")
@@ -109,7 +120,7 @@ class NabService(ABC):
             host=NabService.HOST, port=NabService.PORT_NUMBER
         )
         try:
-            (reader, writer) = self.loop.run_until_complete(connection)
+            reader, writer = self.loop.run_until_complete(connection)
             self.reader = reader
             self.writer = writer
         except ConnectionRefusedError:
@@ -164,15 +175,7 @@ class NabService(ABC):
 
     @classmethod
     def signal_daemon(cls) -> None:
-        service_name = cls.__name__.lower()
-        pidfilepath = f"/run/{service_name}.pid"
-        try:
-            with open(pidfilepath, "r") as f:
-                pidstr = f.read()
-            os.kill(int(pidstr), signal.SIGUSR1)
-        # Silently ignore the fact that the daemon is not running
-        except OSError:
-            pass
+        signal_daemon(cls.__name__.lower())
 
     @classmethod
     def main(cls, argv: List[str]) -> None:
