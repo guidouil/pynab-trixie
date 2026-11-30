@@ -65,6 +65,9 @@ msgstr "Gourou"
 msgid "Wake up the guru"
 msgstr "Réveiller le gourou"
 
+msgid "Mix French and English announcements"
+msgstr "Mélanger les annonces en français et en anglais"
+
 #: templates/nab8balld/settings.html:16
 msgid "To use Magic 8 Ball, think about something you want to "
 msgstr "Pour invoquer le Gourou : réflechissez à ce que vous désirez "

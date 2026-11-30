@@ -28,21 +28,37 @@ class NabSurprised(NabRandomService):
         from . import models
 
         config = await models.Config.load_async()
-        return (config.next_surprise, None, config.surprise_frequency)
+        return (
+            config.next_surprise,
+            None,
+            (config.surprise_frequency, config.bilingual),
+        )
 
     async def update_next(self, next_date, next_args):
         from . import models
 
         config = await models.Config.load_async()
         config.next_surprise = next_date
-        await config.save_async()
+        await config.save_async(update_fields=["next_surprise"])
+
+    def compute_next(self, saved_date, saved_args, config, reason):
+        frequency, _ = config
+        return super().compute_next(saved_date, saved_args, frequency, reason)
 
     async def perform(self, expiration, args, config):
-        await self._do_perform(expiration, None, None)
+        _, bilingual = config
+        await self._do_perform(expiration, None, None, bilingual=bilingual)
 
     async def _do_perform(
-        self, expiration, lang, type, *, with_signature=True
+        self, expiration, lang, type, *, with_signature=True, bilingual=None
     ):
+        if lang in (None, "default") and type in (None, "surprise"):
+            if bilingual is None:
+                from . import models
+
+                bilingual = (await models.Config.load_async()).bilingual
+            if bilingual:
+                lang = random.choice(("fr_FR", "en_GB"))  # nosec B311
         if lang is None or lang == "default":
             lang_prefix = ""
         else:
@@ -50,7 +66,11 @@ class NabSurprised(NabRandomService):
         if type is None:
             today = datetime.date.today()
             today_with_style = today.strftime("%m-%d")
-            today_path = f"{lang_prefix}nabsurprised/{today_with_style}/*.mp3"
+            # The seasonal recordings are available only in French.
+            seasonal_prefix = "fr_FR/" if bilingual else lang_prefix
+            today_path = (
+                f"{seasonal_prefix}nabsurprised/{today_with_style}/*.mp3"
+            )
             regular_path = f"{lang_prefix}nabsurprised/*.mp3"
             path = today_path + ";" + regular_path
         else:

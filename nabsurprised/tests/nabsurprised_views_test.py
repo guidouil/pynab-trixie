@@ -1,4 +1,5 @@
 import datetime
+from unittest.mock import patch
 
 from django.http import JsonResponse
 from django.test import Client, TestCase
@@ -22,6 +23,8 @@ class TestView(TestCase):
         self.assertEqual(response.context["config"], config)
         self.assertEqual(config.surprise_frequency, 30)
         self.assertEqual(config.next_surprise, None)
+        self.assertFalse(config.bilingual)
+        self.assertContains(response, 'name="bilingual"')
 
     def test_set_frequency(self):
         c = Client()
@@ -35,6 +38,30 @@ class TestView(TestCase):
         self.assertEqual(response.context["config"], config)
         self.assertEqual(config.surprise_frequency, 10)
         self.assertEqual(config.next_surprise, None)
+
+    def test_change_bilingual_setting(self):
+        url = "/nabsurprised/settings"
+        for value in ("true", None, "false", "invalid"):
+            with self.subTest(value=value):
+                settings = {"surprise_frequency": 125}
+                if value is not None:
+                    settings["bilingual"] = value
+                response = self.client.post(url, settings)
+                self.assertEqual(
+                    response.status_code, 400 if value == "invalid" else 200
+                )
+                self.assertEqual(
+                    Config.load().bilingual, value in ("true", None)
+                )
+
+    @patch("nabsurprised.views.NabSurprised.signal_daemon")
+    def test_changing_only_language_keeps_the_schedule(self, signal_daemon):
+        response = self.client.post(
+            "/nabsurprised/settings",
+            {"surprise_frequency": 30, "bilingual": "true"},
+        )
+        self.assertEqual(response.status_code, 200)
+        signal_daemon.assert_not_called()
 
     def test_surprise_now(self):
         c = Client()

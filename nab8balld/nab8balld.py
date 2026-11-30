@@ -1,4 +1,5 @@
 import asyncio
+import random
 import sys
 
 from nabcommon.nabservice import NabService
@@ -44,10 +45,12 @@ class Nab8Balld(NabService):
         self.writer.write(packet.encode("utf8"))
 
     async def perform(self, lang):
-        if lang is None or lang == "default":
-            lang_prefix = ""
-        else:
-            lang_prefix = lang + "/"
+        if lang in (None, "default"):
+            config = await self.__config()
+            lang = None
+            if config.bilingual:
+                lang = random.choice(("fr_FR", "en_GB"))  # nosec B311
+        lang_prefix = f"{lang}/" if lang else ""
         path = f"{lang_prefix}nab8balld/answers/*.mp3"
         packet = (
             f'{{"type":"message",'

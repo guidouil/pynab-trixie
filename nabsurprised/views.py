@@ -1,6 +1,6 @@
 import datetime
 
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.views.generic import TemplateView
 
@@ -18,10 +18,20 @@ class SettingsView(TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
+        bilingual = request.POST.get("bilingual")
+        if bilingual not in (None, "true", "false"):
+            return HttpResponseBadRequest()
         config = Config.load()
-        config.surprise_frequency = int(request.POST["surprise_frequency"])
-        config.save()
-        NabSurprised.signal_daemon()
+        frequency = int(request.POST["surprise_frequency"])
+        frequency_changed = config.surprise_frequency != frequency
+        config.surprise_frequency = frequency
+        fields = ["surprise_frequency"]
+        if bilingual is not None:
+            config.bilingual = bilingual == "true"
+            fields.append("bilingual")
+        config.save(update_fields=fields)
+        if frequency_changed or bilingual is None:
+            NabSurprised.signal_daemon()
         context = super().get_context_data(**kwargs)
         context["config"] = config
         return render(request, SettingsView.template_name, context=context)
@@ -29,7 +39,7 @@ class SettingsView(TemplateView):
     def put(self, request, *args, **kwargs):
         config = Config.load()
         config.next_surprise = datetime.datetime.now(datetime.timezone.utc)
-        config.save()
+        config.save(update_fields=["next_surprise"])
         NabSurprised.signal_daemon()
         return JsonResponse({"status": "ok"})
 
