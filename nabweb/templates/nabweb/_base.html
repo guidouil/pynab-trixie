@@ -18,7 +18,9 @@
     <script src="{% static "nabweb/js/bootstrap4-clockpicker.min.js" %}"></script>
     <script src="{% static "nabweb/js/jquery.bootstrap-growl.min.js" %}"></script>
 
-	<script src="https://cdn.jsdelivr.net/gh/xcash/bootstrap-autocomplete@v2.3.7/dist/latest/bootstrap-autocomplete.min.js"></script>
+    {% block autocomplete_script %}
+      <script src="https://cdn.jsdelivr.net/gh/xcash/bootstrap-autocomplete@v2.3.7/dist/latest/bootstrap-autocomplete.min.js"></script>
+    {% endblock %}
 
   </head>
   <body>
@@ -61,6 +63,7 @@
         </div>
       </div>
     </div>
+    {% block upgrade_status_script %}
     <script type="text/javascript">
       $(function() {
         var upgradeBadge = $("a.upgrade-link span.badge");
@@ -89,5 +92,6 @@
         });
       });
     </script>
+    {% endblock %}
   </body>
 </html>

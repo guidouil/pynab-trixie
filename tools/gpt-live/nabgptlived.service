@@ -1,0 +1,22 @@
+[Unit]
+Description=Nabaztag GPT-Live voice session
+After=nabd.service
+ConditionPathExists=/etc/pynab/gpt-live.key
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=pi
+SupplementaryGroups=audio
+WorkingDirectory=/usr/local/lib/pynab-gpt-live
+LoadCredential=gpt-live.key:/etc/pynab/gpt-live.key
+ExecStart=/usr/bin/python3 -I /usr/local/lib/pynab-gpt-live/gpt_live.py
+ExecStopPost=/usr/bin/python3 -I /usr/local/lib/pynab-gpt-live/gpt_live.py --stop-animation
+TimeoutStartSec=30s
+TimeoutStopSec=8s
+KillMode=mixed
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

@@ -732,6 +732,110 @@ msgstr "Les réglages des intégrations sont indisponibles. Consultez l’état 
 msgid "Could not change the service. Check its current status."
 msgstr "Modification impossible. Consultez l’état actuel du service."
 
+#: gpt_live.py
+msgid "Use the SSH tunnel."
+msgstr "Utilisez le tunnel SSH."
+
+#: gpt_live.py
+msgid "Invalid OpenAI API key."
+msgstr "La clé API OpenAI est invalide."
+
+#: gpt_live.py
+msgid "Could not save the key."
+msgstr "La clé n’a pas pu être enregistrée."
+
+#: gpt_live.py
+msgid "Save an OpenAI API key first."
+msgstr "Enregistrez d’abord une clé API OpenAI."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "API key saved."
+msgstr "Clé API enregistrée."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Session start requested."
+msgstr "Démarrage de la session demandé."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Session stop requested."
+msgstr "Arrêt de la session demandé."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Refresh status"
+msgstr "Actualiser l’état"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Click the rabbit’s button to start, wait for the beep before speaking, then click again to stop."
+msgstr "Cliquez sur le bouton du lapin pour démarrer, attendez le bip pour parler, puis cliquez de nouveau pour arrêter."
+
+#: gpt_live.py
+msgid "Session connected. You can speak."
+msgstr "Session connectée. Vous pouvez parler."
+
+#: gpt_live.py
+msgid "Connecting. Wait for the beep."
+msgstr "Connexion en cours. Attendez le bip."
+
+#: gpt_live.py
+msgid "OpenAI refused the API key or access to the model."
+msgstr "OpenAI a refusé la clé API ou l’accès au modèle."
+
+#: gpt_live.py
+msgid "OpenAI reported a credit, quota or rate limit."
+msgstr "OpenAI a signalé un manque de crédits ou une limite de quota ou de débit."
+
+#: gpt_live.py
+msgid "The rabbit is asleep or busy. Wake it or let it finish."
+msgstr "Le lapin dort ou est occupé. Réveillez-le ou attendez qu’il ait terminé."
+
+#: gpt_live.py
+msgid "The GPT-Live connection or rabbit audio failed."
+msgstr "La connexion à GPT-Live ou l’audio du lapin a échoué."
+
+#: gpt_live.py
+msgid "The GPT-Live session timed out."
+msgstr "Le délai d’attente de GPT-Live a été dépassé."
+
+#: gpt_live.py
+msgid "The GPT-Live session ended unexpectedly."
+msgstr "La session GPT-Live s’est interrompue de façon inattendue."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Stop session"
+msgstr "Arrêter la session"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Start session"
+msgstr "Démarrer la session"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "OpenAI API key"
+msgstr "Clé API OpenAI"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "An API key is configured."
+msgstr "Une clé API est enregistrée."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "An API key is required to start a session."
+msgstr "Une clé API est nécessaire pour démarrer la session."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "New API key"
+msgstr "Nouvelle clé API"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Save key"
+msgstr "Enregistrer la clé"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Open an SSH tunnel to set the API key or control the session. Use your rabbit’s admin account and SSH address."
+msgstr "Ouvrez un tunnel SSH pour enregistrer la clé API ou contrôler la session. Utilisez le compte administrateur et l’adresse SSH du lapin."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Then open this address while the tunnel is running."
+msgstr "Ouvrez ensuite cette adresse pendant que le tunnel est actif."
+
 #: templates/nabweb/system-info/index.html:44
 msgid "Maintenance"
 msgstr "Maintenance"
@@ -1050,3 +1154,6 @@ msgstr "Anniversaire : <q>Anniversaire</q> ou <q>C'est mon anniversaire</q>."
 
 msgid "Weather announces today or tomorrow, without an hourly forecast. Air quality reports today. Birthday replies are generic. Open conversation uses the separate Nabaztag IA application on the Mac."
 msgstr "La météo annonce aujourd'hui ou demain, sans prévision par heure. La qualité de l'air porte sur aujourd'hui. Les réponses d'anniversaire sont génériques. La conversation libre utilise l'application distincte Nabaztag IA sur le Mac."
+
+msgid "Install the optional GPT-Live service over SSH."
+msgstr "Installe le service facultatif GPT-Live via SSH."

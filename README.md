@@ -49,6 +49,10 @@ utilisateur. Le [relais SSH facultatif pour le Pi](tools/nabaztag-ia/README.md)
 permet de connecter l'application. Snips/Kaldi et Home Assistant ne sont pas
 activés par cette préparation Zero W.
 
+Le [mode GPT-Live facultatif](tools/gpt-live/README.md) fait passer la
+conversation vocale directement par le Pi. Installer le service une fois
+puis le configurer dans **Terrier → Services → GPT-Live**.
+
 ## Mettre à jour
 
 L'interface web et `bash upgrade.sh` suivent uniquement

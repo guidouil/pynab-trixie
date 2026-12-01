@@ -1,0 +1,22 @@
+[Unit]
+Description=Nabaztag GPT-Live button listener
+After=nabd.socket
+Wants=nabd.socket
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=root
+ExecStart=/usr/bin/python3 -I /usr/local/lib/pynab-gpt-live/button.py
+Restart=on-failure
+RestartSec=3s
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET
+
+[Install]
+WantedBy=multi-user.target

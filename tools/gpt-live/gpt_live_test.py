@@ -1,0 +1,236 @@
+import asyncio
+import base64
+import contextlib
+import importlib.util
+import json
+from pathlib import Path
+from unittest import IsolatedAsyncioTestCase, skipUnless
+from unittest.mock import AsyncMock, patch
+
+try:
+    from websockets.asyncio.server import serve
+except ImportError:
+    serve = None
+
+if serve is not None:
+    spec = importlib.util.spec_from_file_location(
+        "gpt_live", Path(__file__).with_name("gpt_live.py")
+    )
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+
+
+@skipUnless(serve is not None, "Requires the pi's websockets dependency")
+class LiveSessionTest(IsolatedAsyncioTestCase):
+    async def test_reserves_rabbit_streams_audio_and_releases_on_click(self):
+        captured = b"\x05\x00" * (live.FRAME_BYTES // 2)
+        spoken = b"\x03\x00" * (live.FRAME_BYTES // 2)
+        cue = b"\x07\x00" * (live.FRAME_BYTES // 2)
+        cue_played = asyncio.Event()
+        captured_during_cue = asyncio.Event()
+        audio_played = asyncio.Event()
+        session_closed = asyncio.Event()
+        ribbon_released = asyncio.Event()
+        animation_stopped = asyncio.Event()
+
+        class Microphone:
+            async def readexactly(self, count):
+                await asyncio.sleep(0.01)
+                if count == len(cue) + live.CUE_TAIL:
+                    if not cue_played.is_set():
+                        raise AssertionError(
+                            "Microphone must discard the queued cue"
+                        )
+                    captured_during_cue.set()
+                return (captured * (count // len(captured) + 1))[:count]
+
+        class Speaker:
+            def write(self, data):
+                if data.startswith(cue):
+                    cue_played.set()
+                if data == spoken:
+                    audio_played.set()
+
+            async def drain(self):
+                pass
+
+        @contextlib.asynccontextmanager
+        async def alsa(command):
+            yield Microphone() if command == "arecord" else Speaker()
+
+        async def nabd(reader, writer):
+            try:
+                writer.write(b'{"type":"state","state":"idle"}\n')
+                reservation = json.loads(await reader.readline())
+                self.assertEqual(reservation["mode"], "interactive")
+                self.assertEqual(reservation["events"], ["button"])
+                reply = {
+                    "type": "response",
+                    "request_id": reservation["request_id"],
+                    "status": "ok",
+                }
+                writer.write(json.dumps(reply).encode() + b"\n")
+                writer.write(b'{"type":"state","state":"interactive"}\n')
+                await writer.drain()
+                message = json.loads(await reader.readline())
+                self.assertTrue(audio_played.is_set())
+                self.assertEqual(message["type"], "message")
+                self.assertTrue(message["cancelable"])
+                self.assertEqual(
+                    message["body"], [{"choreography": live.NATIVE_ANIMATION}]
+                )
+                writer.write(b'{"type":"button_event","event":"click"}\n')
+                await writer.drain()
+
+                cancel = {
+                    "type": "cancel",
+                    "request_id": message["request_id"],
+                }
+                self.assertEqual(json.loads(await reader.readline()), cancel)
+                ack = {"type": "response", "request_id": cancel["request_id"]}
+                writer.write(
+                    json.dumps(
+                        {
+                            **ack,
+                            "status": "error",
+                            "class": "NotPlaying",
+                        }
+                    ).encode()
+                    + b"\n"
+                )
+                await writer.drain()
+                self.assertEqual(json.loads(await reader.readline()), cancel)
+                writer.write(
+                    json.dumps({**ack, "status": "canceled"}).encode() + b"\n"
+                )
+                await writer.drain()
+                animation_stopped.set()
+                self.assertEqual(await reader.read(), b"")
+                ribbon_released.set()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async def openai(connection):
+            header = connection.request.headers["Authorization"]
+            self.assertEqual(header, "Bearer sk-test-key")
+            event = json.loads(await connection.recv())
+            self.assertEqual(event["type"], "session.start")
+            session = event["session"]
+            self.assertEqual(session["model"], "gpt-live-1.1")
+            self.assertEqual(session["audio"]["format"]["rate"], live.RATE)
+            self.assertFalse(session["store"])
+            await connection.send('{"type":"session.started"}')
+            event = json.loads(await connection.recv())
+            self.assertTrue(cue_played.is_set())
+            self.assertTrue(captured_during_cue.is_set())
+            self.assertEqual(event["type"], "session.input_audio.append")
+            self.assertEqual(base64.b64decode(event["audio"]), captured)
+            await connection.send(
+                json.dumps(
+                    {
+                        "type": "session.output_audio.delta",
+                        "delta": base64.b64encode(spoken).decode(),
+                    }
+                )
+            )
+            async for message in connection:
+                if json.loads(message)["type"] == "session.close":
+                    await connection.send('{"type":"session.closed"}')
+                    session_closed.set()
+                    return
+
+        async with asyncio.timeout(3):
+            async with await asyncio.start_server(nabd, "127.0.0.1", 0) as hw:
+                async with serve(openai, "127.0.0.1", 0) as ws:
+                    ws_port = ws.sockets[0].getsockname()[1]
+                    with (
+                        patch.object(
+                            live, "NABD", hw.sockets[0].getsockname()
+                        ),
+                        patch.object(
+                            live, "LIVE_URL", f"ws://127.0.0.1:{ws_port}"
+                        ),
+                        patch.object(live, "alsa_process", alsa),
+                        patch.object(
+                            live,
+                            "listening_sound",
+                            AsyncMock(return_value=cue),
+                        ),
+                        patch.object(live, "notify_ready") as ready,
+                    ):
+                        await live.run("sk-test-key")
+                        ready.assert_called_once()
+                    await session_closed.wait()
+                    await ribbon_released.wait()
+        self.assertTrue(audio_played.is_set())
+        self.assertTrue(animation_stopped.is_set())
+
+    async def test_silent_server_output_keeps_microphone_open(self):
+        playback = live.Playback()
+        played = asyncio.Event()
+        playback.pending.extend(live.SILENCE)
+
+        class Speaker:
+            def write(self, data):
+                if data == live.SILENCE:
+                    played.set()
+
+            async def drain(self):
+                pass
+
+        async with asyncio.timeout(1):
+            await live.until_first(playback.play(Speaker()), played.wait())
+        self.assertEqual(playback.mute_until, 0)
+        self.assertFalse(playback.spoken.is_set())
+
+    async def test_reply_animation_ends_on_silence_and_restarts(self):
+        playback = live.Playback()
+        stopped = asyncio.Event()
+        gestures = []
+
+        class Animation:
+            def start(self):
+                gestures.append("start")
+
+            async def stop(self):
+                gestures.append("stop")
+                stopped.set()
+
+        async def speak_twice():
+            clock = asyncio.get_running_loop()
+            for _ in range(2):
+                playback.mute_until = clock.time() + 0.02
+                playback.spoken.set()
+                await stopped.wait()
+                stopped.clear()
+
+        async with asyncio.timeout(1):
+            await live.until_first(
+                playback.animate(Animation()), speak_twice()
+            )
+        self.assertEqual(gestures[:4], ["start", "stop", "start", "stop"])
+
+    async def test_quota_error_does_not_open_microphone(self):
+        async def openai(connection):
+            await connection.recv()
+            await connection.send(
+                '{"type":"error","error":{"code":"credit_balance_exhausted"}}'
+            )
+            self.assertEqual(
+                json.loads(await connection.recv())["type"], "session.close"
+            )
+            await connection.send('{"type":"session.closed"}')
+
+        async with asyncio.timeout(3):
+            async with serve(openai, "127.0.0.1", 0) as ws:
+                ws_port = ws.sockets[0].getsockname()[1]
+                with (
+                    patch.object(
+                        live, "LIVE_URL", f"ws://127.0.0.1:{ws_port}"
+                    ),
+                    patch.object(live, "alsa_process") as alsa,
+                ):
+                    with self.assertRaisesRegex(live.LiveError, "Crédits API"):
+                        await live.converse("sk-test-key")
+                alsa.assert_not_called()
