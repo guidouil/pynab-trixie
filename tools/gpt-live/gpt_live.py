@@ -12,6 +12,8 @@ import socket
 import sys
 from pathlib import Path
 
+import easter_eggs
+import pynab_tools
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus, WebSocketException
 
@@ -53,6 +55,18 @@ DEFAULT_PROMPT = (
     "naturellement et en quelques phrases. Attends que la personne "
     "parle en premier. Confie les questions complexes au modèle délégué."
 )
+TOOL_ROUTING = (
+    "Pour une question sur l’état de ce lapin, ses services Pynab ou son heure "
+    "locale, délègue la vérification, puis réponds à partir du résultat. "
+    "Annonce clairement une information indisponible."
+)
+BACKEND_INSTRUCTIONS = (
+    "Pour l’état de ce lapin, ses services Pynab ou son heure locale, appelle "
+    "la fonction correspondante et résume son résultat en français. L’état "
+    "interactif est normal pendant cette conversation. Pour une demande de "
+    "modification ou de prévision météo, explique la limite des outils Pynab. "
+    "Si la demande ne relève pas des fonctions locales, réponds normalement."
+)
 PROFILE_FILE = "gpt-live-profile.json"
 
 
@@ -81,6 +95,7 @@ def start_event(profile=None):
     )
     if name:
         instructions += f"\n\nTu t’appelles {name}."
+    instructions += f"\n\n{TOOL_ROUTING}\n{easter_eggs.INSTRUCTIONS}"
     if model == "gpt-live-1":
         instructions += "\n\nLorsque tu sollicites le modèle délégué, génère <|SpawnThinking|>."
     return {
@@ -96,7 +111,9 @@ def start_event(profile=None):
                 "type": "responses",
                 "responses": {
                     "model": profile.get("backend_model") or "gpt-6-luna",
-                    "tool_choice": "none",
+                    "instructions": f"{BACKEND_INSTRUCTIONS}\n{easter_eggs.INSTRUCTIONS}",
+                    "tools": [*pynab_tools.TOOLS, easter_eggs.TOOL],
+                    "tool_choice": "auto",
                 },
             },
             "store": False,
@@ -273,6 +290,71 @@ async def read_event(connection):
     return event
 
 
+class DelegatedTools:
+    def __init__(self):
+        self.responses = {}
+        self.ready = asyncio.Queue()
+
+    def receive(self, event):
+        delegation_id = event.get("delegation_id")
+        response_event = event["event"]
+        kind = response_event.get("type")
+        response_id = response_event.get("response", {}).get("id")
+        if kind == "response.created" and response_id:
+            self.responses[delegation_id] = (response_id, {})
+        response = self.responses.get(delegation_id)
+        if response is None:
+            return
+        active_id, calls = response
+        if kind == "response.output_item.done":
+            item = response_event.get("item", {})
+            call_id = item.get("call_id")
+            if item.get("type") == "function_call" and call_id:
+                calls.setdefault(call_id, item)
+        elif (
+            kind in {"response.completed", "response.incomplete"}
+            and response_id == active_id
+        ):
+            del self.responses[delegation_id]
+            if kind == "response.completed" and calls:
+                self.ready.put_nowait(calls)
+
+    async def run(self, connection):
+        while True:
+            calls = await self.ready.get()
+            results = await asyncio.gather(
+                *(tool_result(item) for item in calls.values())
+            )
+            for call_id, result in zip(calls, results):
+                await send_event(
+                    connection,
+                    {
+                        "type": "response.item.create",
+                        "item": {
+                            "type": "function_call_output",
+                            "call_id": call_id,
+                            "output": json.dumps(result, ensure_ascii=False),
+                        },
+                    },
+                )
+            await send_event(connection, {"type": "response.create"})
+
+
+async def tool_result(item):
+    try:
+        raw_arguments = item.get("arguments")
+        if not isinstance(raw_arguments, str) or len(raw_arguments) > 4096:
+            raise ValueError
+        arguments = json.loads(raw_arguments)
+        if not isinstance(arguments, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return {"error": "Arguments de fonction invalides."}
+    if item.get("name") == easter_eggs.TOOL["name"]:
+        return await easter_eggs.call_tool(arguments)
+    return await pynab_tools.call_tool(item.get("name"), arguments)
+
+
 async def await_session_start(connection):
     async with asyncio.timeout(10):
         while True:
@@ -358,7 +440,7 @@ class Playback:
         self.spoken = asyncio.Event()
         self.session_closed = False
 
-    async def receive(self, connection):
+    async def receive(self, connection, tools):
         while True:
             event = await read_event(connection)
             if event.get("type") == "session.closed":
@@ -379,6 +461,8 @@ class Playback:
                         "Flux audio GPT‑Live invalide ou trop rapide."
                     )
                 self.pending.extend(data)
+            elif event.get("type") == "response.event":
+                tools.receive(event)
 
     async def play(self, speaker):
         loop = asyncio.get_running_loop()
@@ -475,6 +559,7 @@ async def converse(key, animation=None, profile=None):
     ) as connection:
         await send_event(connection, start_event(profile))
         playback = Playback()
+        tools = DelegatedTools()
         try:
             await await_session_start(connection)
             cue = await listening_sound()
@@ -485,8 +570,9 @@ async def converse(key, animation=None, profile=None):
                     print("Session GPT‑Live prête.", flush=True)
                     tasks = [
                         playback.capture(microphone, connection),
-                        playback.receive(connection),
+                        playback.receive(connection, tools),
                         playback.play(speaker),
+                        tools.run(connection),
                     ]
                     if animation is not None:
                         tasks.append(playback.animate(animation))

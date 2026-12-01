@@ -30,7 +30,10 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
             profile = live.load_profile(Path(directory))
         session = live.start_event(profile)["session"]
         self.assertEqual(session["model"], "gpt-live-1.1")
-        self.assertEqual(session["instructions"], live.DEFAULT_PROMPT)
+        self.assertTrue(
+            session["instructions"].startswith(live.DEFAULT_PROMPT)
+        )
+        self.assertIn("Suis le lapin blanc", session["instructions"])
         self.assertEqual(
             session["delegation"]["responses"]["model"], "gpt-6-luna"
         )
@@ -178,12 +181,65 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
             self.assertIn("Tu t’appelles Lupin.", session["instructions"])
             self.assertEqual(session["audio"]["format"]["rate"], live.RATE)
             self.assertFalse(session["store"])
+            backend = session["delegation"]["responses"]
+            self.assertEqual(backend["tool_choice"], "auto")
+            self.assertIn(
+                "pynab_status", {tool["name"] for tool in backend["tools"]}
+            )
             await connection.send('{"type":"session.started"}')
             event = json.loads(await connection.recv())
             self.assertTrue(cue_played.is_set())
             self.assertTrue(captured_during_cue.is_set())
             self.assertEqual(event["type"], "session.input_audio.append")
             self.assertEqual(base64.b64decode(event["audio"]), captured)
+
+            async def responses(kind, **fields):
+                await connection.send(
+                    json.dumps(
+                        {
+                            "type": "response.event",
+                            "delegation_id": "delegation-1",
+                            "event": {"type": kind, **fields},
+                        }
+                    )
+                )
+
+            response = {"id": "response-1", "output": []}
+            await responses("response.created", response=response)
+            for call_id, name, arguments in (
+                ("status", "pynab_status", "{}"),
+                ("rabbit", "matrix_easter_egg", '{"code":"white_rabbit"}'),
+                ("invalid", "pynab_status", "[]"),
+            ):
+                await responses(
+                    "response.output_item.done",
+                    item={
+                        "type": "function_call",
+                        "call_id": call_id,
+                        "name": name,
+                        "arguments": arguments,
+                    },
+                )
+            await responses("response.completed", response=response)
+            calls = {}
+            while True:
+                event = json.loads(await connection.recv())
+                if event["type"] == "session.input_audio.append":
+                    continue
+                if event["type"] == "response.create":
+                    self.assertEqual(event, {"type": "response.create"})
+                    break
+                self.assertEqual(event["type"], "response.item.create")
+                self.assertEqual(event["item"]["type"], "function_call_output")
+                calls[event["item"]["call_id"]] = json.loads(
+                    event["item"]["output"]
+                )
+            self.assertEqual(list(calls), ["status", "rabbit", "invalid"])
+            self.assertEqual(calls["status"], {"state": "interactive"})
+            self.assertIn("text", calls["rabbit"])
+            self.assertEqual(
+                calls["invalid"], {"error": "Arguments de fonction invalides."}
+            )
             await connection.send(
                 json.dumps(
                     {
@@ -215,10 +271,16 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
                             "listening_sound",
                             AsyncMock(return_value=cue),
                         ),
+                        patch.object(
+                            live.pynab_tools,
+                            "call_tool",
+                            AsyncMock(return_value={"state": "interactive"}),
+                        ) as call_pynab,
                         patch.object(live, "notify_ready") as ready,
                     ):
                         await live.run("sk-test-key", {"first_name": "Lupin"})
                         ready.assert_called_once()
+                        call_pynab.assert_awaited_once_with("pynab_status", {})
                     await session_closed.wait()
                     await ribbon_released.wait()
         self.assertTrue(audio_played.is_set())

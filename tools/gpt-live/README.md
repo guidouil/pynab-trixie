@@ -78,6 +78,19 @@ réserver le lapin en même temps.
 Le diagnostic se consulte sur le Pi avec
 `sudo journalctl -u nabgptlive-button.service -u nabgptlived.service -n 40 --no-pager`.
 
+## Interroger le Terrier et suivre le lapin blanc
+
+Pendant la session, demande par exemple « Le lecteur de badges est-il détecté ? »,
+« La météo du Terrier est-elle active ? » ou « Quelle heure donne ton horloge ? ».
+Le lapin consulte l’état de Pynab, l’état des services du Terrier ou l’heure du
+Pi, puis te répond à voix haute. Le service météo indique ici s’il tourne.
+Les fonctions sont en lecture seule. Les résultats résumés sont transmis au
+modèle délégué pour qu’il puisse répondre. [Appels de fonctions GPT-Live](https://developers.openai.com/api/docs/guides/live-delegation)
+
+Dis « Suis le lapin blanc » pour découvrir les pistes de la Matrice.
+« Pilule rouge », « Pilule bleue » et « Appelle l’opérateur » marchent aussi
+directement. Essaie « Il n’y a pas de cuillère » pour un dernier clin d’œil.
+
 ## Désinstaller
 
 Arrêter les services et supprimer leurs fichiers, la clé et le profil enregistrés.
@@ -86,7 +99,7 @@ Arrêter les services et supprimer leurs fichiers, la clé et le profil enregist
 sudo systemctl disable --now nabgptlive-button.service
 sudo systemctl stop nabgptlived.service
 sudo rm -f /etc/systemd/system/nabgptlive-button.service /etc/systemd/system/nabgptlived.service /etc/pynab/gpt-live.key /etc/pynab/gpt-live-profile.json
-sudo rm -f /usr/local/lib/pynab-gpt-live/button.py /usr/local/lib/pynab-gpt-live/gpt_live.py
+sudo rm -f /usr/local/lib/pynab-gpt-live/{button,gpt_live,pynab_tools,easter_eggs}.py
 sudo rmdir /usr/local/lib/pynab-gpt-live
 sudo systemctl daemon-reload
 ```
