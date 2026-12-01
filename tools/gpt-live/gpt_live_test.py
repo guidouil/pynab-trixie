@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import IsolatedAsyncioTestCase, skipUnless
 from unittest.mock import AsyncMock, patch
 
@@ -22,6 +23,62 @@ if serve is not None:
 
 @skipUnless(serve is not None, "Requires the pi's websockets dependency")
 class LiveSessionTest(IsolatedAsyncioTestCase):
+    def test_existing_install_without_profile_uses_stock_models_and_prompt(
+        self,
+    ):
+        with TemporaryDirectory() as directory:
+            profile = live.load_profile(Path(directory))
+        session = live.start_event(profile)["session"]
+        self.assertEqual(session["model"], "gpt-live-1.1")
+        self.assertEqual(session["instructions"], live.DEFAULT_PROMPT)
+        self.assertEqual(
+            session["delegation"]["responses"]["model"], "gpt-6-luna"
+        )
+
+    def test_saved_personality_and_models_configure_session(self):
+        data = {
+            "first_name": "Émile",
+            "last_name": "Grand Terrier",
+            "system_prompt": "Réponds avec des phrases courtes.\nTu aimes la météo.",
+            "live_model": "gpt-live-1",
+            "backend_model": "gpt-6-sol",
+        }
+        with TemporaryDirectory() as directory:
+            credentials = Path(directory)
+            (credentials / live.PROFILE_FILE).write_text(
+                json.dumps(data, ensure_ascii=False), encoding="utf-8"
+            )
+            profile = live.load_profile(credentials)
+        session = live.start_event(profile)["session"]
+        self.assertEqual(session["model"], "gpt-live-1")
+        self.assertEqual(
+            session["delegation"]["responses"]["model"], "gpt-6-sol"
+        )
+        self.assertTrue(
+            session["instructions"].startswith(data["system_prompt"])
+        )
+        self.assertIn(
+            "Tu t’appelles Émile Grand Terrier.", session["instructions"]
+        )
+        self.assertIn("<|SpawnThinking|>", session["instructions"])
+        self.assertNotIn(live.DEFAULT_PROMPT, session["instructions"])
+
+    def test_corrupt_profile_fails_without_logging_values(self):
+        with TemporaryDirectory() as directory:
+            credentials = Path(directory)
+            with self.subTest("invalid type"):
+                (credentials / live.PROFILE_FILE).write_text(
+                    '{"first_name":false}', encoding="utf-8"
+                )
+                with self.assertRaisesRegex(live.LiveError, "profil GPT"):
+                    live.load_profile(credentials)
+            with self.subTest("invalid JSON"):
+                (credentials / live.PROFILE_FILE).write_text(
+                    "{", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(live.LiveError, "profil GPT"):
+                    live.load_profile(credentials)
+
     async def test_reserves_rabbit_streams_audio_and_releases_on_click(self):
         captured = b"\x05\x00" * (live.FRAME_BYTES // 2)
         spoken = b"\x03\x00" * (live.FRAME_BYTES // 2)
@@ -118,6 +175,7 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
             self.assertEqual(event["type"], "session.start")
             session = event["session"]
             self.assertEqual(session["model"], "gpt-live-1.1")
+            self.assertIn("Tu t’appelles Lupin.", session["instructions"])
             self.assertEqual(session["audio"]["format"]["rate"], live.RATE)
             self.assertFalse(session["store"])
             await connection.send('{"type":"session.started"}')
@@ -159,7 +217,7 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
                         ),
                         patch.object(live, "notify_ready") as ready,
                     ):
-                        await live.run("sk-test-key")
+                        await live.run("sk-test-key", {"first_name": "Lupin"})
                         ready.assert_called_once()
                     await session_closed.wait()
                     await ribbon_released.wait()

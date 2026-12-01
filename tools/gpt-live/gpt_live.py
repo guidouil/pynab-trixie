@@ -48,24 +48,56 @@ class LiveError(Exception):
         self.status = status
 
 
-def start_event():
+DEFAULT_PROMPT = (
+    "Tu incarnes un lapin Nabaztag. Réponds en français, "
+    "naturellement et en quelques phrases. Attends que la personne "
+    "parle en premier. Confie les questions complexes au modèle délégué."
+)
+PROFILE_FILE = "gpt-live-profile.json"
+
+
+def load_profile(credentials):
+    try:
+        profile = json.loads(
+            (credentials / PROFILE_FILE).read_text(encoding="utf-8")
+        )
+    except FileNotFoundError:
+        return {}
+    except ValueError as error:
+        raise LiveError("Le profil GPT‑Live est invalide.") from error
+    if not isinstance(profile, dict) or any(
+        not isinstance(value, str) for value in profile.values()
+    ):
+        raise LiveError("Le profil GPT‑Live est invalide.")
+    return profile
+
+
+def start_event(profile=None):
+    profile = profile or {}
+    model = profile.get("live_model") or "gpt-live-1.1"
+    instructions = profile.get("system_prompt") or DEFAULT_PROMPT
+    name = " ".join(
+        filter(None, (profile.get("first_name"), profile.get("last_name")))
+    )
+    if name:
+        instructions += f"\n\nTu t’appelles {name}."
+    if model == "gpt-live-1":
+        instructions += "\n\nLorsque tu sollicites le modèle délégué, génère <|SpawnThinking|>."
     return {
         "type": "session.start",
         "session": {
-            "model": "gpt-live-1.1",
-            "instructions": (
-                "Tu incarnes un lapin Nabaztag. Réponds en français, "
-                "naturellement et en quelques phrases. Attends que la personne "
-                "parle en premier. Confie les questions complexes au modèle "
-                "délégué."
-            ),
+            "model": model,
+            "instructions": instructions,
             "audio": {
                 "format": {"type": "audio/pcm", "rate": RATE},
                 "output": {"voice": "brise"},
             },
             "delegation": {
                 "type": "responses",
-                "responses": {"model": "gpt-6-luna", "tool_choice": "none"},
+                "responses": {
+                    "model": profile.get("backend_model") or "gpt-6-luna",
+                    "tool_choice": "none",
+                },
             },
             "store": False,
         },
@@ -430,7 +462,7 @@ async def close_session(connection):
         pass
 
 
-async def converse(key, animation=None):
+async def converse(key, animation=None, profile=None):
     async with connect(
         LIVE_URL,
         additional_headers={"Authorization": f"Bearer {key}"},
@@ -441,7 +473,7 @@ async def converse(key, animation=None):
         max_size=512 * 1024,
         max_queue=8,
     ) as connection:
-        await send_event(connection, start_event())
+        await send_event(connection, start_event(profile))
         playback = Playback()
         try:
             await await_session_start(connection)
@@ -469,7 +501,7 @@ async def stop_on_service_request(stopping):
     print("Arrêt demandé à la session GPT‑Live.", flush=True)
 
 
-async def run(key):
+async def run(key, profile=None):
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -480,7 +512,7 @@ async def run(key):
             animation = ReplyAnimation(writer)
             audio = asyncio.create_task(
                 until_first(
-                    converse(key, animation),
+                    converse(key, animation, profile),
                     clicked.wait(),
                     stop_on_service_request(stopping),
                 )
@@ -513,7 +545,7 @@ def main():
             raise LiveError(
                 "La clé API GPT‑Live est absente ou invalide.", AUTH_ERROR
             )
-        asyncio.run(run(key))
+        asyncio.run(run(key, load_profile(credentials)))
     except InvalidStatus as error:
         status = error.response.status_code
         if status in {401, 403}:

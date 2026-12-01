@@ -58,6 +58,19 @@ saisir la clé et piloter le service.
 Les lumières et les oreilles jouent la chorégraphie native de Pynab pendant
 les réponses vocales de GPT-Live.
 
+## Personnaliser le lapin
+
+Dans **Services → GPT-Live**, renseigner le prénom, le nom et le prompt
+système dans **Personnalité et modèles**. Le prompt s’applique au modèle vocal et peut définir le ton,
+la langue et la manière de répondre. Un prompt vide utilise la personnalité
+par défaut du Nabaztag. Les réglages s’appliquent à l’ouverture de la prochaine
+session.
+
+Le modèle vocal gère l’écoute et la parole (`gpt-live-1.1` par défaut, ou
+`gpt-live-1`). Le modèle de raisonnement traite les questions que le modèle
+vocal lui délègue (`gpt-6-luna` par défaut, ou `gpt-6-sol`). Les deux modèles
+ont besoin d’être accessibles dans le projet API utilisé. [Délégation GPT-Live](https://developers.openai.com/api/docs/guides/live-delegation)
+
 Quitter Nabaztag IA sur le Mac avant d’utiliser le bouton avec GPT-Live.
 L’application Mac écoute elle aussi l’appui court et peut essayer de
 réserver le lapin en même temps.
@@ -67,12 +80,12 @@ Le diagnostic se consulte sur le Pi avec
 
 ## Désinstaller
 
-Arrêter les services et supprimer leurs fichiers ainsi que la clé enregistrée.
+Arrêter les services et supprimer leurs fichiers, la clé et le profil enregistrés.
 
 ```sh
 sudo systemctl disable --now nabgptlive-button.service
 sudo systemctl stop nabgptlived.service
-sudo rm -f /etc/systemd/system/nabgptlive-button.service /etc/systemd/system/nabgptlived.service /etc/pynab/gpt-live.key
+sudo rm -f /etc/systemd/system/nabgptlive-button.service /etc/systemd/system/nabgptlived.service /etc/pynab/gpt-live.key /etc/pynab/gpt-live-profile.json
 sudo rm -f /usr/local/lib/pynab-gpt-live/button.py /usr/local/lib/pynab-gpt-live/gpt_live.py
 sudo rmdir /usr/local/lib/pynab-gpt-live
 sudo systemctl daemon-reload

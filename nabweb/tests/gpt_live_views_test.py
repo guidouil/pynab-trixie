@@ -1,3 +1,4 @@
+import json
 import os
 import stat
 from contextlib import nullcontext
@@ -19,6 +20,13 @@ class TestGPTLive(SimpleTestCase):
         "HTTP_X_FORWARDED_FOR": "127.0.0.1",
     }
     key = "sk-proj-" + "a" * 32
+    profile = {
+        "first_name": "Émile",
+        "last_name": "du Terrier",
+        "system_prompt": "<script>private prompt</script>",
+        "live_model": "gpt-live-1",
+        "backend_model": "gpt-6-sol",
+    }
 
     def setUp(self):
         patcher = patch(
@@ -55,6 +63,114 @@ class TestGPTLive(SimpleTestCase):
             "script-src 'self';", response["Content-Security-Policy"]
         )
 
+    @patch("nabweb.gpt_live._read_profile")
+    def test_only_tunnel_owner_can_view_profile(self, read_profile):
+        read_profile.return_value = self.profile
+        response = self.client.get(self.url, **self.owner)
+        self.assertContains(response, 'id="gpt-live-profile"')
+        self.assertContains(response, 'name="system_prompt"')
+        self.assertContains(response, "Émile")
+        self.assertContains(
+            response, "&lt;script&gt;private prompt&lt;/script&gt;"
+        )
+        self.assertNotContains(response, self.profile["system_prompt"])
+        self.assertContains(response, 'value="gpt-live-1" selected')
+        self.assertContains(response, 'value="gpt-6-sol" selected')
+
+        for path, headers in (
+            (self.url, {}),
+            (
+                self.url,
+                {
+                    **self.owner,
+                    "HTTP_X_FORWARDED_FOR": "127.0.0.1, 192.168.1.9",
+                },
+            ),
+            (self.url + "?status=1", self.owner),
+        ):
+            response = self.client.get(path, **headers)
+            self.assertNotContains(response, 'id="gpt-live-profile"')
+            self.assertNotContains(response, "private prompt")
+            self.assertNotContains(response, "Émile")
+        read_profile.assert_called_once()
+
+    @patch("nabweb.gpt_live._write_private_file")
+    def test_save_profile_requires_csrf_and_applies_next_session(
+        self, write_profile
+    ):
+        client = Client(enforce_csrf_checks=True)
+        payload = {
+            **self.profile,
+            "action": "save-profile",
+            "first_name": "  Émile  ",
+            "last_name": " \t ",
+            "system_prompt": "  Réponds brièvement.\n",
+        }
+        self.assertEqual(
+            client.post(self.url, payload, **self.owner).status_code, 403
+        )
+        write_profile.assert_not_called()
+        client.get(self.url, **self.owner)
+        csrf = client.cookies["csrftoken"].value
+        response = client.post(
+            self.url,
+            payload,
+            HTTP_X_CSRFTOKEN=csrf,
+            **{**self.owner, "HTTP_X_FORWARDED_FOR": "127.0.0.1, 192.168.1.9"},
+        )
+        self.assertEqual(response.status_code, 403)
+        write_profile.assert_not_called()
+
+        self.systemctl.reset_mock()
+        response = client.post(
+            self.url, payload, HTTP_X_CSRFTOKEN=csrf, **self.owner
+        )
+        self.assertRedirects(
+            response,
+            self.url + "?requested=save-profile",
+            fetch_redirect_response=False,
+        )
+        self.systemctl.assert_not_called()
+        write_profile.assert_called_once()
+        path, serialized = write_profile.call_args.args
+        self.assertEqual(path, gpt_live.PROFILE_PATH)
+        self.assertEqual(
+            json.loads(serialized),
+            {
+                **self.profile,
+                "first_name": "Émile",
+                "last_name": "",
+                "system_prompt": "Réponds brièvement.",
+            },
+        )
+
+    @patch("nabweb.gpt_live._write_private_file")
+    def test_profile_limits_and_model_allowlists(self, write_profile):
+        for field, value in (
+            ("first_name", "é" * 81),
+            ("last_name", "é" * 81),
+            ("system_prompt", "é" * 4001),
+            ("live_model", "gpt-6-sol"),
+            ("backend_model", "gpt-live-1"),
+        ):
+            with self.subTest(field=field):
+                response = self.client.post(
+                    self.url,
+                    {**self.profile, "action": "save-profile", field: value},
+                    **self.owner,
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.context["profile_form"].errors)
+        write_profile.assert_not_called()
+
+    def test_profile_defaults(self):
+        response = self.client.get(self.url, **self.owner)
+        self.assertContains(response, 'value="gpt-live-1.1" selected')
+        self.assertContains(response, 'value="gpt-6-luna" selected')
+        self.assertContains(
+            response, "Leave blank to use the default personality."
+        )
+
     def test_uninstalled_service_shows_install_command(self):
         self.systemctl.return_value = CompletedProcess(
             [], 0, stdout="LoadState=not-found\nActiveState=inactive\n"
@@ -64,6 +180,7 @@ class TestGPTLive(SimpleTestCase):
             response, "sudo bash /opt/pynab/tools/gpt-live/install.sh"
         )
         self.assertNotContains(response, 'type="password"')
+        self.assertNotContains(response, 'id="gpt-live-profile"')
 
     def test_session_page_bootstraps_status_and_has_manual_refresh(self):
         response = self.client.get(self.url + "?requested=start", **self.owner)
@@ -277,6 +394,33 @@ class TestGPTLive(SimpleTestCase):
 
 
 class TestCredentialFile(SimpleTestCase):
+    def test_utf8_profile_and_invalid_file_fallback(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gpt-live-profile.json"
+            payload = {**TestGPTLive.profile, "system_prompt": ""}
+            with patch.object(gpt_live, "PROFILE_PATH", path):
+                self.assertIsNone(gpt_live._read_profile())
+                with (
+                    patch.object(
+                        Path,
+                        "lstat",
+                        return_value=SimpleNamespace(
+                            st_mode=stat.S_IFDIR | 0o700, st_uid=0, st_gid=0
+                        ),
+                    ),
+                    patch.object(os, "fchown"),
+                ):
+                    gpt_live._write_private_file(
+                        path, json.dumps(payload, ensure_ascii=False)
+                    )
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                with patch.object(
+                    gpt_live, "_private_file_configured", return_value=True
+                ):
+                    self.assertEqual(gpt_live._read_profile(), payload)
+                    path.write_text("{broken", encoding="utf-8")
+                    self.assertIsNone(gpt_live._read_profile())
+
     def test_replaces_key_atomically_with_private_permissions(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "gpt-live.key"
