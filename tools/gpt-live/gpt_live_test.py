@@ -390,6 +390,28 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
         async def openai(connection):
             await connection.recv()
             await connection.send('{"type":"session.started"}')
+
+            async def responses(kind, body):
+                await connection.send(
+                    json.dumps(
+                        {
+                            "type": "response.event",
+                            "delegation_id": "radio-del",
+                            "event": {"type": kind, **body},
+                        }
+                    )
+                )
+
+            async def audio(samples):
+                await connection.send(
+                    json.dumps(
+                        {
+                            "type": "session.output_audio.delta",
+                            "delta": base64.b64encode(samples).decode(),
+                        }
+                    )
+                )
+
             lifecycle = {"response": {"id": "radio"}}
             for kind, body in (
                 ("response.created", lifecycle),
@@ -406,15 +428,7 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
                 ),
                 ("response.completed", lifecycle),
             ):
-                await connection.send(
-                    json.dumps(
-                        {
-                            "type": "response.event",
-                            "delegation_id": "radio-del",
-                            "event": {"type": kind, **body},
-                        }
-                    )
-                )
+                await responses(kind, body)
             async for data in connection:
                 event = json.loads(data)
                 if event["type"] == "response.item.create":
@@ -424,16 +438,12 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
                         "requested",
                     )
                 elif event["type"] == "response.create":
-                    await connection.send(
-                        json.dumps(
-                            {
-                                "type": "session.output_audio.delta",
-                                "delta": base64.b64encode(
-                                    confirmation
-                                ).decode(),
-                            }
-                        )
-                    )
+                    await audio(b"\x01" * live.FRAME_BYTES)
+                    await asyncio.sleep(0.7)
+                    continuation = {"response": {"id": "confirmation"}}
+                    await responses("response.created", continuation)
+                    await responses("response.completed", continuation)
+                    await audio(confirmation * 10)
                 elif event["type"] == "session.close":
                     self.assertTrue(voiced.is_set())
                     closed.set()

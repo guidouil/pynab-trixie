@@ -332,6 +332,7 @@ class DelegatedTools:
         self.ready = asyncio.Queue()
         self.radio_station = None
         self.radio_ready = asyncio.Event()
+        self.radio_reply_ready = asyncio.Event()
 
     def request_radio(self, arguments):
         station = live_radio.station_request(arguments)
@@ -368,8 +369,11 @@ class DelegatedTools:
             and response_id == active_id
         ):
             del self.responses[delegation_id]
-            if kind == "response.completed" and calls:
-                self.ready.put_nowait(calls)
+            if kind == "response.completed":
+                if calls:
+                    self.ready.put_nowait(calls)
+                elif self.radio_ready.is_set():
+                    self.radio_reply_ready.set()
 
     async def run(self, connection):
         while True:
@@ -503,6 +507,7 @@ class Playback:
     def __init__(self):
         self.pending = bytearray()
         self.mute_until = 0.0
+        self.voiced_frames = 0
         self.spoken = asyncio.Event()
         self.session_closed = False
 
@@ -543,6 +548,7 @@ class Playback:
             speaker.write(frame)
             await speaker.drain()
             if frame != SILENCE:
+                self.voiced_frames += 1
                 self.spoken.set()
             now = loop.time()
             next_frame = max(next_frame + FRAME_TIME, now)
@@ -562,15 +568,18 @@ class Playback:
         finally:
             await animation.stop()
 
-    async def finish_before_radio(self, ready):
-        await ready.wait()
+    async def finish_before_radio(self, tools):
+        await tools.radio_ready.wait()
         loop = asyncio.get_running_loop()
         requested = loop.time()
-        # Live has no end-of-speech event. Give the announcement time to drain.
-        while loop.time() < requested + 8:
+        initial_frames = self.voiced_frames
+        # A filler fragment can play while the backend is preparing the confirmation.
+        # Live has no end-of-speech event, so wait for the continuation and a quiet tail.
+        while loop.time() < requested + 10:
             if (
-                self.mute_until > requested
-                and loop.time() > self.mute_until + 0.3
+                tools.radio_reply_ready.is_set()
+                and self.voiced_frames >= initial_frames + 8
+                and loop.time() > self.mute_until + 0.7
             ):
                 return
             await asyncio.sleep(0.05)
@@ -652,7 +661,7 @@ async def converse(key, animation=None, profile=None):
                         playback.receive(connection, tools),
                         playback.play(speaker),
                         tools.run(connection),
-                        playback.finish_before_radio(tools.radio_ready),
+                        playback.finish_before_radio(tools),
                     ]
                     if animation is not None:
                         tasks.append(playback.animate(animation))
