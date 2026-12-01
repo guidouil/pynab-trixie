@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import contextlib
+import datetime
 import importlib.util
 import json
 from pathlib import Path
@@ -65,6 +66,27 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
         )
         self.assertIn("<|SpawnThinking|>", session["instructions"])
         self.assertNotIn(live.DEFAULT_PROMPT, session["instructions"])
+
+    def test_start_has_local_date_weather_news_radio_and_hosted_search(self):
+        paris = datetime.timezone(datetime.timedelta(hours=2))
+        start = datetime.datetime(2026, 8, 29, 0, 5, tzinfo=paris)
+        with patch.object(live.datetime, "datetime") as clock:
+            clock.now.return_value.astimezone.return_value = start
+            session = live.start_event()["session"]
+        backend = session["delegation"]["responses"]
+        for instructions in (session["instructions"], backend["instructions"]):
+            self.assertIn("29/08/2026 (UTC+0200)", instructions)
+        self.assertIn({"type": "web_search"}, backend["tools"])
+        names = {tool.get("name") for tool in backend["tools"]}
+        self.assertTrue(
+            {
+                "pynab_forecast",
+                "pynab_air_quality",
+                "news_headlines",
+                "pynab_radio",
+            }
+            <= names
+        )
 
     def test_corrupt_profile_fails_without_logging_values(self):
         with TemporaryDirectory() as directory:
@@ -184,7 +206,7 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
             backend = session["delegation"]["responses"]
             self.assertEqual(backend["tool_choice"], "auto")
             self.assertIn(
-                "pynab_status", {tool["name"] for tool in backend["tools"]}
+                "pynab_status", {tool.get("name") for tool in backend["tools"]}
             )
             await connection.send('{"type":"session.started"}')
             event = json.loads(await connection.recv())
@@ -303,6 +325,137 @@ class LiveSessionTest(IsolatedAsyncioTestCase):
             await live.until_first(playback.play(Speaker()), played.wait())
         self.assertEqual(playback.mute_until, 0)
         self.assertFalse(playback.spoken.is_set())
+
+    async def test_radio_handoff_drains_voice_and_button_stops_radio(self):
+        active_audio = set()
+        voiced = asyncio.Event()
+        closed = asyncio.Event()
+        radio_started = asyncio.Event()
+        radio_stopped = asyncio.Event()
+        confirmation = b"\x05\x00" * (live.FRAME_BYTES // 2)
+
+        class FakeAudio:
+            async def readexactly(self, count):
+                await asyncio.sleep(live.FRAME_TIME)
+                return bytes(count)
+
+            def write(self, data):
+                if data == confirmation:
+                    voiced.set()
+
+            async def drain(self):
+                pass
+
+        @contextlib.asynccontextmanager
+        async def alsa(command):
+            active_audio.add(command)
+            try:
+                yield FakeAudio()
+            finally:
+                active_audio.remove(command)
+
+        @contextlib.asynccontextmanager
+        async def reserve():
+            try:
+                yield None, None
+            finally:
+                self.assertTrue(radio_stopped.is_set())
+
+        class Button:
+            def __init__(self, _):
+                pass
+
+            async def watch(self, reader, clicked):
+                await radio_started.wait()
+                clicked.set()
+                await asyncio.Future()
+
+            def start(self):
+                pass
+
+            async def stop(self):
+                pass
+
+        async def play_radio(station, device):
+            self.assertEqual(station, "phenix")
+            self.assertEqual(device, live.DEVICE)
+            self.assertTrue(voiced.is_set() and closed.is_set())
+            self.assertEqual(active_audio, set())
+            radio_started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                radio_stopped.set()
+
+        async def openai(connection):
+            await connection.recv()
+            await connection.send('{"type":"session.started"}')
+            lifecycle = {"response": {"id": "radio"}}
+            for kind, body in (
+                ("response.created", lifecycle),
+                (
+                    "response.output_item.done",
+                    {
+                        "item": {
+                            "type": "function_call",
+                            "name": "pynab_radio",
+                            "call_id": "radio-call",
+                            "arguments": '{"station":"phenix"}',
+                        }
+                    },
+                ),
+                ("response.completed", lifecycle),
+            ):
+                await connection.send(
+                    json.dumps(
+                        {
+                            "type": "response.event",
+                            "delegation_id": "radio-del",
+                            "event": {"type": kind, **body},
+                        }
+                    )
+                )
+            async for data in connection:
+                event = json.loads(data)
+                if event["type"] == "response.item.create":
+                    self.assertEqual(event["item"]["call_id"], "radio-call")
+                    self.assertEqual(
+                        json.loads(event["item"]["output"])["status"],
+                        "requested",
+                    )
+                elif event["type"] == "response.create":
+                    await connection.send(
+                        json.dumps(
+                            {
+                                "type": "session.output_audio.delta",
+                                "delta": base64.b64encode(
+                                    confirmation
+                                ).decode(),
+                            }
+                        )
+                    )
+                elif event["type"] == "session.close":
+                    self.assertTrue(voiced.is_set())
+                    closed.set()
+                    await connection.send('{"type":"session.closed"}')
+                    return
+
+        async with asyncio.timeout(4), serve(openai, "127.0.0.1", 0) as ws:
+            url = f"ws://127.0.0.1:{ws.sockets[0].getsockname()[1]}"
+            with (
+                patch.object(live, "LIVE_URL", url),
+                patch.object(live, "alsa_process", alsa),
+                patch.object(live, "announce_listening", AsyncMock()),
+                patch.object(
+                    live, "listening_sound", AsyncMock(return_value=b"")
+                ),
+                patch.object(live, "notify_ready"),
+                patch.object(live, "reserve_rabbit", reserve),
+                patch.object(live, "ReplyAnimation", Button),
+                patch.object(live.live_radio, "play", play_radio),
+            ):
+                await live.run("sk-test-key")
+        self.assertTrue(radio_stopped.is_set())
 
     async def test_reply_animation_ends_on_silence_and_restarts(self):
         playback = live.Playback()

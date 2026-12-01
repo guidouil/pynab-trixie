@@ -91,6 +91,36 @@ Dis « Suis le lapin blanc » pour découvrir les pistes de la Matrice.
 « Pilule rouge », « Pilule bleue » et « Appelle l’opérateur » marchent aussi
 directement. Essaie « Il n’y a pas de cuillère » pour un dernier clin d’œil.
 
+## Météo, qualité de l’air, actualités et recherche
+
+Le lapin connaît la date locale du Pi dès l’ouverture de la conversation.
+Pour l’heure exacte, il relit l’horloge du Pi à la demande.
+
+- « Quel temps fera-t-il demain ? » ou « Météo à Lyon aujourd’hui et demain »
+  consulte Météo-France. Sans ville dans la question, le lapin reprend le lieu
+  configuré dans le Terrier.
+- « Quelle est la qualité de l’air chez moi ? » reprend le lieu réglé dans la
+  météo du Terrier et le type d’indice choisi dans le service Qualité de l’air.
+  Le lapin donne une estimation de Copernicus CAMS via Open-Meteo.
+  [Données de qualité de l’air](https://open-meteo.com/en/docs/air-quality-api)
+- « Lis-moi les titres du jour » propose un titre par rubrique. « Les infos
+  tech » ou « Le bulletin international » donne jusqu’à trois titres de la
+  rubrique. Les flux proviennent de France 24 et du Monde.
+- « Cherche sur le Web quand ouvre le musée de Normandie » lance une recherche
+  via OpenAI. Le lapin résume les résultats et nomme les sources.
+  [Recherche Web OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search)
+
+« Fais-moi le briefing du matin » combine la date, la météo du jour et deux
+titres récents dans une seule réponse.
+
+## Écouter la radio
+
+Dis « Mets Radio Phénix » ou demande Nova, franceinfo, France Inter, FIP ou
+France Culture. Après l’annonce, GPT-Live ferme la connexion OpenAI et le
+microphone, puis le flux de la station prend le relais. Il reste actif au plus
+une heure. Pour l’arrêter, fais un appui court ou clique sur **Arrêter la
+session** dans le Terrier. Un nouvel appui démarre une nouvelle conversation.
+
 ## Désinstaller
 
 Arrêter les services et supprimer leurs fichiers, la clé et le profil enregistrés.
@@ -99,7 +129,7 @@ Arrêter les services et supprimer leurs fichiers, la clé et le profil enregist
 sudo systemctl disable --now nabgptlive-button.service
 sudo systemctl stop nabgptlived.service
 sudo rm -f /etc/systemd/system/nabgptlive-button.service /etc/systemd/system/nabgptlived.service /etc/pynab/gpt-live.key /etc/pynab/gpt-live-profile.json
-sudo rm -f /usr/local/lib/pynab-gpt-live/{button,gpt_live,pynab_tools,easter_eggs}.py
+sudo rm -f /usr/local/lib/pynab-gpt-live/{button,gpt_live,pynab_tools,easter_eggs,local_forecast,headlines,live_radio}.py
 sudo rmdir /usr/local/lib/pynab-gpt-live
 sudo systemctl daemon-reload
 ```

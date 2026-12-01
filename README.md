@@ -50,8 +50,9 @@ permet de connecter l'application. Snips/Kaldi et Home Assistant ne sont pas
 activés par cette préparation Zero W.
 
 Le [mode GPT-Live facultatif](tools/gpt-live/README.md) fait passer la
-conversation vocale directement par le Pi. Installer le service une fois
-puis le configurer dans **Terrier → Services → GPT-Live**.
+conversation vocale directement par le Pi. Il peut consulter la météo, la
+qualité de l’air, les titres et le Web, ou lancer une radio comme Radio Phénix.
+Installer le service puis le configurer dans **Terrier → Services → GPT-Live**.
 
 ## Mettre à jour
 

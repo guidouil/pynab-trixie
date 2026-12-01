@@ -11,7 +11,7 @@ runtime_dir=/usr/local/lib/pynab-gpt-live
 session_unit=nabgptlived.service
 button_unit=nabgptlive-button.service
 credential_dir=/etc/pynab
-python_files=(gpt_live.py button.py pynab_tools.py easter_eggs.py)
+python_files=(gpt_live.py button.py pynab_tools.py easter_eggs.py local_forecast.py headlines.py live_radio.py)
 for file in "${python_files[@]}" "$session_unit" "$button_unit"; do
   if [[ ! -r $source_dir/$file ]]; then
     echo "Fichier GPT-Live introuvable : $source_dir/$file" >&2
@@ -45,7 +45,7 @@ if [[ -L $credential_dir || ! -d $credential_dir || $(stat -c '%u:%g:%a' "$crede
 fi
 
 missing_packages=()
-for package in python3-websockets alsa-utils ca-certificates mpg123; do
+for package in python3-websockets alsa-utils ca-certificates mpg123 curl; do
   if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null) != installed ]]; then
     missing_packages+=("$package")
   fi
