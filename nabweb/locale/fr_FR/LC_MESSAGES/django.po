@@ -828,6 +828,50 @@ msgstr "Nouvelle clé API"
 msgid "Save key"
 msgstr "Enregistrer la clé"
 
+#: gpt_live.py
+msgid "Rabbit’s first name"
+msgstr "Prénom du lapin"
+
+#: gpt_live.py
+msgid "Rabbit’s last name"
+msgstr "Nom du lapin"
+
+#: gpt_live.py
+msgid "System prompt"
+msgstr "Prompt système"
+
+#: gpt_live.py
+msgid "Leave blank to use the default personality."
+msgstr "Laissez ce champ vide pour utiliser la personnalité par défaut."
+
+#: gpt_live.py
+msgid "GPT-Live voice model"
+msgstr "Modèle vocal GPT-Live"
+
+#: gpt_live.py
+msgid "Delegated reasoning model"
+msgstr "Modèle de raisonnement délégué"
+
+#: gpt_live.py
+msgid "Could not save the personality settings."
+msgstr "Impossible d’enregistrer les réglages de personnalité."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Personality settings saved."
+msgstr "Réglages de personnalité enregistrés."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Personality and models"
+msgstr "Personnalité et modèles"
+
+#: templates/nabweb/services/gpt-live.html
+msgid "These settings apply when the next session starts."
+msgstr "Ces réglages seront pris en compte au démarrage de la prochaine session."
+
+#: templates/nabweb/services/gpt-live.html
+msgid "Save personality settings"
+msgstr "Enregistrer les réglages de personnalité"
+
 #: templates/nabweb/services/gpt-live.html
 msgid "Open an SSH tunnel to set the API key or control the session. Use your rabbit’s admin account and SSH address."
 msgstr "Ouvrez un tunnel SSH pour enregistrer la clé API ou contrôler la session. Utilisez le compte administrateur et l’adresse SSH du lapin."

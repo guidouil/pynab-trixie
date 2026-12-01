@@ -11,6 +11,8 @@
     <p class="alert alert-danger" role="alert">{{ session_error }}</p>
   {% elif requested_action == 'save-key' and owner_access and key_configured %}
     <p class="alert alert-success" role="status">{% trans "API key saved." %}</p>
+  {% elif requested_action == 'save-profile' and owner_access %}
+    <p class="alert alert-success" role="status">{% trans "Personality settings saved." %}</p>
   {% elif requested_action == 'start' and owner_access %}
     <p class="alert alert-info" id="gpt-live-request" data-initial-state="inactive" role="status">{% trans "Session start requested." %}</p>
   {% elif requested_action == 'stop' and owner_access %}
@@ -66,4 +68,26 @@
       {% endif %}
     </div>
   </div>
+  {% if owner_access and session.state != 'unavailable' %}
+    <div class="card mb-3" id="gpt-live-profile">
+      <div class="card-body">
+        <h2 class="h5">{% trans "Personality and models" %}</h2>
+        <p>{% trans "These settings apply when the next session starts." %}</p>
+        <form method="post" action="{% url 'nabweb.gpt-live' %}">
+          {% csrf_token %}
+          {% for field in profile_form %}
+            <div class="form-group">
+              {{ field.label_tag }}
+              {{ field }}
+              {% if field.help_text %}
+                <small class="form-text text-muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
+              {% endif %}
+              {{ field.errors }}
+            </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-outline-primary" name="action" value="save-profile">{% trans "Save personality settings" %}</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
 {% endblock %}
