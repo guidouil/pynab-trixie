@@ -1,0 +1,82 @@
+# GPT-Live sur le lapin
+
+Le Raspberry Pi envoie le son du microphone à GPT-Live et diffuse la réponse
+sur le haut-parleur du lapin. Le Mac et l’application Nabaztag IA peuvent être
+éteints. Il faut un Pi Zero W sous Pynab Trixie avec sa carte TagTagTag et
+un accès Internet. Le bouton, le signal d’écoute et l’animation native ont
+été vérifiés sur le lapin de référence.
+
+## Installer sur le Pi
+
+Après avoir installé ou mis à jour la branche `trixie`, se connecter au Pi
+en SSH avec le compte administrateur et installer le service facultatif.
+
+```sh
+sudo bash /opt/pynab/tools/gpt-live/install.sh
+```
+
+Le script installe les dépendances, le programme dans
+`/usr/local/lib/pynab-gpt-live/` et les services systemd. Le Pi écoute les
+événements du bouton dès son démarrage. Il ouvre le microphone et la
+connexion GPT-Live à la demande, une fois la clé configurée. Relancer cette
+commande après une mise à jour de Pynab qui modifie GPT-Live. Le script
+conserve la clé déjà enregistrée.
+
+## Configurer la clé et parler
+
+Sur un compte ChatGPT Pro ou Business admissible, activer les crédits API
+inclus et créer une clé de projet dans l’organisation API associée. Pour
+rester dans le budget inclus, laisser cette organisation sans crédits achetés
+ni recharge automatique. Chaque session décompte des crédits API selon sa
+durée. [Activer les crédits et créer une clé](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)
+
+Pour configurer la clé, ouvrir un tunnel SSH depuis l’appareil sur lequel tu
+utilises le Terrier. Remplacer `pi` par ton compte administrateur si besoin,
+et `nom-du-lapin.local` par le nom ou l’adresse IP de ton lapin.
+
+```sh
+ssh -N -L 127.0.0.1:8123:127.0.0.1:80 pi@nom-du-lapin.local
+```
+
+Garder cette commande ouverte et accéder au [Terrier par le tunnel](http://127.0.0.1:8123/services/gpt-live/).
+Le tunnel chiffre les échanges jusqu’au Pi. Utiliser cette adresse pour
+saisir la clé et piloter le service.
+
+1. Coller la clé dans **Clé API OpenAI** et cliquer sur **Enregistrer la clé**.
+   Le Terrier la conserve sur le Pi dans `/etc/pynab/gpt-live.key`, réservé à
+   `root`. La clé est chargée par systemd pour la durée de la session.
+2. Faire un appui court sur le bouton quand le lapin est éveillé et au repos,
+   ou cliquer sur **Démarrer la session** dans le Terrier. Attendre le signal
+   d’écoute avant de parler. Seul le Pi assure la capture, la connexion à
+   OpenAI et la lecture.
+3. Faire un nouvel appui court ou cliquer sur **Arrêter la session**. La
+   session reste ouverte jusque-là, sauf si OpenAI la ferme, si la connexion
+   est coupée ou si le Pi s’arrête. Fermer le navigateur ou le tunnel laisse
+   la session en cours. Les crédits sont décomptés pendant la session, y
+   compris pendant les silences.
+
+Les lumières et les oreilles jouent la chorégraphie native de Pynab pendant
+les réponses vocales de GPT-Live.
+
+Quitter Nabaztag IA sur le Mac avant d’utiliser le bouton avec GPT-Live.
+L’application Mac écoute elle aussi l’appui court et peut essayer de
+réserver le lapin en même temps.
+
+Le diagnostic se consulte sur le Pi avec
+`sudo journalctl -u nabgptlive-button.service -u nabgptlived.service -n 40 --no-pager`.
+
+## Désinstaller
+
+Arrêter les services et supprimer leurs fichiers ainsi que la clé enregistrée.
+
+```sh
+sudo systemctl disable --now nabgptlive-button.service
+sudo systemctl stop nabgptlived.service
+sudo rm -f /etc/systemd/system/nabgptlive-button.service /etc/systemd/system/nabgptlived.service /etc/pynab/gpt-live.key
+sudo rm -f /usr/local/lib/pynab-gpt-live/button.py /usr/local/lib/pynab-gpt-live/gpt_live.py
+sudo rmdir /usr/local/lib/pynab-gpt-live
+sudo systemctl daemon-reload
+```
+
+Pour invalider définitivement la clé, la révoquer dans le projet où elle a été
+créée. [Gestion des clés API](https://platform.openai.com/api-keys)

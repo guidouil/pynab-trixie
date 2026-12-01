@@ -97,11 +97,8 @@ Then create your pull request, adding relevant comments.
 If your pull request is related to an open issue *XXX*, make sure your initial comment
 starts with *Resolves #XXX*, so that the pull request is automatically linked to the issue.
 
-Tests will be run through GitHub Actions, covering code style, code quality
-and unit tests.
-
-If tests fail, fix them and push to the branch, either with new commits or
-by amending. Once tests pass, your request will be reviewed.
+Run the Python tests locally before opening a pull request and include the
+results in its description. Repeat the local tests after fixing any failures.
 
 At any time, if you did commit your changes, you can go back to master with:
 ```

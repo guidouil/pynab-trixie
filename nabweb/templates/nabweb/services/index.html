@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block subtitle %}{% trans "Services" %}{% endblock %}
 {% block content %}
+  <p><a class="btn btn-outline-primary" href="{% url 'nabweb.gpt-live' %}">GPT-Live</a></p>
   <h1 class="section-title" id="optional-services">{% trans "Optional integrations" %}</h1>
   {% if service_error %}
     <p class="alert alert-danger" role="alert">{{ service_error }}</p>

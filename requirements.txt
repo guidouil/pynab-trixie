@@ -5,6 +5,7 @@ paho-mqtt==2.1.0
 # Tests and quality
 pytest==9.0.3
 pytest-django==4.12.0
+websockets==15.0.1
 coverage==7.10.7
 mypy==1.18.2
 django-stubs==5.2.9

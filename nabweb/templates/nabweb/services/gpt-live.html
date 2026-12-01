@@ -1,0 +1,69 @@
+{% extends 'nabweb/_base.html' %}
+{% load i18n %}
+{% block subtitle %}GPT-Live{% endblock %}
+{% block autocomplete_script %}{% endblock %}
+{% block upgrade_status_script %}
+  <script src="{% url 'nabweb.gpt-live-status-script' %}"></script>
+{% endblock %}
+{% block content %}
+  <h1 class="section-title">GPT-Live</h1>
+  {% if session_error %}
+    <p class="alert alert-danger" role="alert">{{ session_error }}</p>
+  {% elif requested_action == 'save-key' and owner_access and key_configured %}
+    <p class="alert alert-success" role="status">{% trans "API key saved." %}</p>
+  {% elif requested_action == 'start' and owner_access %}
+    <p class="alert alert-info" id="gpt-live-request" data-initial-state="inactive" role="status">{% trans "Session start requested." %}</p>
+  {% elif requested_action == 'stop' and owner_access %}
+    <p class="alert alert-info" id="gpt-live-request" data-initial-state="active" role="status">{% trans "Session stop requested." %}</p>
+  {% endif %}
+
+  <div class="card mb-3" id="gpt-live-session" data-state="{{ session.state }}"
+       data-status-url="{% url 'nabweb.gpt-live' %}?status=1">
+    <div class="card-body">
+      <h2 class="h5">{% trans "Current status" %}</h2>
+      <p>
+        <span id="gpt-live-state" role="status">{{ session.label }}</span>
+        <a class="ml-2" href="{% url 'nabweb.gpt-live' %}">{% trans "Refresh status" %}</a>
+      </p>
+      <p class="text-danger" id="gpt-live-error" role="status"{% if not session.error %} hidden{% endif %}>{{ session.error }}</p>
+      {% if session.state == 'unavailable' %}
+        <p>{% trans "Install the optional GPT-Live service over SSH." %}</p>
+        <pre><code>sudo bash /opt/pynab/tools/gpt-live/install.sh</code></pre>
+      {% endif %}
+      {% if owner_access %}
+        <p>{% trans "Click the rabbit’s button to start, wait for the beep before speaking, then click again to stop." %}</p>
+        <form method="post" action="{% url 'nabweb.gpt-live' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary" id="gpt-live-start" name="action" value="start"{% if not session.can_start %} hidden{% endif %}>{% trans "Start session" %}</button>
+          <button type="submit" class="btn btn-outline-primary" id="gpt-live-stop" name="action" value="stop"{% if not session.can_stop %} hidden{% endif %}>{% trans "Stop session" %}</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <h2 class="h5">{% trans "OpenAI API key" %}</h2>
+      {% if key_configured %}
+        <p>{% trans "An API key is configured." %}</p>
+      {% else %}
+        <p>{% trans "An API key is required to start a session." %}</p>
+      {% endif %}
+      {% if owner_access and session.state != 'unavailable' %}
+        <form method="post" action="{% url 'nabweb.gpt-live' %}" autocomplete="off">
+          {% csrf_token %}
+          <div class="form-group">
+            <label for="openai-api-key">{% trans "New API key" %}</label>
+            <input id="openai-api-key" class="form-control" type="password" name="api_key"
+                   required maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none">
+          </div>
+          <button type="submit" class="btn btn-outline-primary" name="action" value="save-key">{% trans "Save key" %}</button>
+        </form>
+      {% elif not owner_access %}
+        <p>{% trans "Open an SSH tunnel to set the API key or control the session. Use your rabbit’s admin account and SSH address." %}</p>
+        <pre><code>ssh -N -L 127.0.0.1:8123:127.0.0.1:80 RABBIT_USER@RABBIT_HOST</code></pre>
+        <p>{% trans "Then open this address while the tunnel is running." %} <code>http://127.0.0.1:8123/services/gpt-live/</code></p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
